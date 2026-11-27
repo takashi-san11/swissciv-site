@@ -2,9 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>SwissCiv</title>
   <link rel="stylesheet" href="styles.css">
+  <script>
+    document.documentElement.classList.toggle("is-mobile", matchMedia("(max-width: 980px)").matches);
+  </script>
 </head>
 <body>
   <header class="top">
@@ -23,21 +26,21 @@
   </header>
 
   <aside class="rail">
-    <section>
-      <h2>Legend</h2>
+    <details class="drawer">
+      <summary>Legend</summary>
       <div id="legend"></div>
-    </section>
-    <section class="sources">
-      <h2>Sources and licences</h2>
+    </details>
+    <details class="drawer sources">
+      <summary>Sources and licences</summary>
       <p class="fine">Every dataset is free to use. Attribution is required by swisstopo, the FSO and OCSTAT.</p>
       <div id="sources"></div>
-    </section>
+    </details>
   </aside>
 
   <main class="map-wrap">
     <canvas id="map"></canvas>
     <p class="scale" id="scale"><i id="scale-bar"></i><span>2 km</span></p>
-    <p class="hint">Drag to move · scroll to zoom · click a city or a wonder</p>
+    <p class="hint">Drag to move · pinch or scroll to zoom · tap a city or a wonder</p>
     <div id="tooltip" class="tooltip" hidden></div>
   </main>
 

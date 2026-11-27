@@ -45,16 +45,57 @@ let view = { k: 1, x: 0, y: 0 };
 let fit = 1;
 let bounds = { cx: 0, cy: 0 };
 let drag = null;
+let pointers = new Map();
+let pinch = null;
 
 const cantonByKt = new Map();
 
+const MAX_CANVAS_PIXELS = 16 * 1024 * 1024;
+const MAX_CANVAS_SIDE = 4096;
+
 function resize() {
   const rect = canvas.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-  canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cssW = Math.max(1, rect.width);
+  const cssH = Math.max(1, rect.height);
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let w = Math.max(1, Math.floor(cssW * dpr));
+  let h = Math.max(1, Math.floor(cssH * dpr));
+  const scale = Math.min(1, MAX_CANVAS_SIDE / w, MAX_CANVAS_SIDE / h, Math.sqrt(MAX_CANVAS_PIXELS / (w * h)));
+  if (scale < 1) {
+    w = Math.max(1, Math.floor(w * scale));
+    h = Math.max(1, Math.floor(h * scale));
+  }
+  canvas.width = w;
+  canvas.height = h;
+  ctx.setTransform(w / cssW, 0, 0, h / cssH, 0, 0);
   draw();
+}
+
+function isMobile() {
+  return window.matchMedia("(max-width: 980px)").matches;
+}
+
+function syncDrawers() {
+  const mobile = isMobile();
+  document.documentElement.classList.toggle("is-mobile", mobile);
+  for (const drawer of document.querySelectorAll(".rail details")) {
+    if (!mobile) drawer.open = true;
+  }
+}
+
+function setCardOpen(open) {
+  document.getElementById("card").classList.toggle("is-open", open);
+  if (open && isMobile()) {
+    for (const drawer of document.querySelectorAll(".rail details")) drawer.open = false;
+  }
+}
+
+function zoomAt(cssX, cssY, nextK) {
+  const before = screenToWorld(cssX, cssY);
+  view.k = Math.min(12, Math.max(0.7, nextK));
+  const after = worldToScreen(before[0], before[1]);
+  view.x += cssX - after[0];
+  view.y += cssY - after[1];
 }
 
 function worldToScreen(e, n) {
@@ -290,6 +331,7 @@ function showCity(city) {
     : "<p>No wonder of the catalogue is tied to this city.</p>";
   cardEmpty.hidden = true;
   cardBody.hidden = false;
+  setCardOpen(true);
   cardBody.innerHTML = `
     <div class="sheet">
       <button class="close" type="button" id="close-card" aria-label="Close">×</button>
@@ -323,6 +365,7 @@ function showWonder(wonder) {
   const places = wonder.markers.map((marker) => `<li>${marker.hit}${marker.city_name ? ` — linked to ${marker.city_name}` : ""}</li>`).join("");
   cardEmpty.hidden = true;
   cardBody.hidden = false;
+  setCardOpen(true);
   cardBody.innerHTML = `
     <div class="sheet">
       <button class="close" type="button" id="close-card" aria-label="Close">×</button>
@@ -346,11 +389,12 @@ function clearCard() {
   cardBody.hidden = true;
   cardBody.innerHTML = "";
   cardEmpty.hidden = false;
+  setCardOpen(false);
 }
 
-function pick(x, y) {
+function pick(x, y, radius = 16) {
   let best = null;
-  let bestD = 16;
+  let bestD = radius;
   for (const city of mapData.cities) {
     const [sx, sy] = worldToScreen(city.e, city.n);
     const distance = Math.hypot(sx - x, sy - y);
@@ -444,25 +488,66 @@ yearInput.addEventListener("input", () => {
   draw();
 });
 
+function pointerPoint(event) {
+  return { x: event.clientX, y: event.clientY };
+}
+
+function pinchDistance() {
+  const pts = [...pointers.values()];
+  return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+}
+
+function pinchMidCss() {
+  const pts = [...pointers.values()];
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (pts[0].x + pts[1].x) / 2 - rect.left,
+    y: (pts[0].y + pts[1].y) / 2 - rect.top,
+  };
+}
+
+function endPointer(event) {
+  pointers.delete(event.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (pointers.size === 0) {
+    canvas.classList.remove("dragging");
+  }
+}
+
 canvas.addEventListener("pointerdown", (event) => {
+  pointers.set(event.pointerId, pointerPoint(event));
   canvas.setPointerCapture(event.pointerId);
+  if (pointers.size >= 2) {
+    pinch = { distance: pinchDistance(), k: view.k };
+    drag = null;
+    canvas.classList.add("dragging");
+    return;
+  }
   drag = { x: event.clientX, y: event.clientY, ox: view.x, oy: view.y, moved: false };
   canvas.classList.add("dragging");
 });
 
 canvas.addEventListener("pointermove", (event) => {
+  if (pointers.has(event.pointerId)) pointers.set(event.pointerId, pointerPoint(event));
   const rect = canvas.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
+  if (pinch && pointers.size >= 2) {
+    const mid = pinchMidCss();
+    zoomAt(mid.x, mid.y, pinch.k * (pinchDistance() / pinch.distance));
+    draw();
+    return;
+  }
   if (drag) {
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
-    if (Math.hypot(dx, dy) > 4) drag.moved = true;
+    if (Math.hypot(dx, dy) > 10) drag.moved = true;
     view.x = drag.ox + dx;
     view.y = drag.oy + dy;
     draw();
     return;
   }
+  if (event.pointerType === "touch") return;
   const text = hoverInfo(x, y);
   tooltip.hidden = !text;
   tooltip.textContent = text;
@@ -470,18 +555,23 @@ canvas.addEventListener("pointermove", (event) => {
   tooltip.style.top = `${y + 14}px`;
 });
 
-canvas.addEventListener("pointerup", (event) => {
-  canvas.classList.remove("dragging");
-  if (!drag) return;
-  const moved = drag.moved;
-  drag = null;
-  if (moved) return;
-  const rect = canvas.getBoundingClientRect();
-  const hit = pick(event.clientX - rect.left, event.clientY - rect.top);
-  if (!hit) return;
-  if (hit.type === "city") showCity(hit.item);
-  else showWonder(hit.item);
-});
+function onPointerUp(event) {
+  const wasDrag = drag;
+  const wasPinch = pinch;
+  endPointer(event);
+  if (event.type === "pointerup" && wasDrag && !wasDrag.moved && !wasPinch && pointers.size === 0) {
+    const rect = canvas.getBoundingClientRect();
+    const radius = event.pointerType === "touch" || isMobile() ? 28 : 16;
+    const hit = pick(event.clientX - rect.left, event.clientY - rect.top, radius);
+    if (!hit) return;
+    if (hit.type === "city") showCity(hit.item);
+    else showWonder(hit.item);
+  }
+  if (pointers.size === 0) drag = null;
+}
+
+canvas.addEventListener("pointerup", onPointerUp);
+canvas.addEventListener("pointercancel", onPointerUp);
 
 canvas.addEventListener("pointerleave", () => {
   tooltip.hidden = true;
@@ -492,18 +582,24 @@ canvas.addEventListener("wheel", (event) => {
   const rect = canvas.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
-  const before = screenToWorld(x, y);
-  view.k = Math.min(12, Math.max(0.7, view.k * (event.deltaY < 0 ? 1.12 : 1 / 1.12)));
-  const after = worldToScreen(before[0], before[1]);
-  view.x += x - after[0];
-  view.y += y - after[1];
+  zoomAt(x, y, view.k * (event.deltaY < 0 ? 1.12 : 1 / 1.12));
   draw();
 }, { passive: false });
 
-window.addEventListener("resize", () => {
-  fitScale();
-  resize();
-});
+function relayout() {
+  syncDrawers();
+  if (mapData) {
+    fitScale();
+    resize();
+  }
+}
+
+window.addEventListener("resize", relayout);
+if (window.visualViewport) {
+  visualViewport.addEventListener("resize", relayout);
+}
+window.matchMedia("(max-width: 980px)").addEventListener("change", relayout);
+syncDrawers();
 
 fetch("data/map.json")
   .then((response) => response.json())
@@ -518,6 +614,7 @@ fetch("data/map.json")
     document.querySelector("#tagline").textContent =
       `2 km hexes · ${mapData.meta.hex_count.toLocaleString("en-CH")} cells · open data`;
     renderSources();
+    syncDrawers();
     fitScale();
     resize();
     renderLegend();
