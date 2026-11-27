@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SwissCiv</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <p class="eyebrow">Strategy map</p>
+      <h1>SwissCiv</h1>
+    </div>
+    <p class="tag" id="tagline">2 km hexes · open data</p>
+    <div class="layers" id="layers" role="tablist" aria-label="Layers">
+      <button type="button" data-layer="terrain" aria-selected="true">Terrain</button>
+      <button type="button" data-layer="gold">Gold</button>
+      <button type="button" data-layer="districts">Districts</button>
+    </div>
+    <label class="toggle"><input type="checkbox" id="transport"> Transport</label>
+    <label class="year">Year <input type="range" id="year" min="2011" max="2024" value="2024" step="1"> <b id="year-label">2024</b></label>
+  </header>
+
+  <aside class="rail">
+    <section>
+      <h2>Legend</h2>
+      <div id="legend"></div>
+    </section>
+    <section class="sources">
+      <h2>Sources and licences</h2>
+      <p class="fine">Every dataset is free to use. Attribution is required by swisstopo, the FSO and OCSTAT.</p>
+      <div id="sources"></div>
+    </section>
+  </aside>
+
+  <main class="map-wrap">
+    <canvas id="map"></canvas>
+    <p class="scale" id="scale"><i id="scale-bar"></i><span>2 km</span></p>
+    <p class="hint">Drag to move · scroll to zoom · click a city or a wonder</p>
+    <div id="tooltip" class="tooltip" hidden></div>
+  </main>
+
+  <aside class="card" id="card">
+    <p class="card-empty" id="card-empty">Choose a city or a wonder on the map.</p>
+    <article id="card-body" hidden></article>
+  </aside>
+
+  <script src="app.js"></script>
+</body>
+</html>
